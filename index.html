@@ -1,0 +1,1109 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Mapa Conceptual Interactivo — Historia de la Educación y Pedagogía | Universidad INCCA</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Playfair+Display:ital,wght@0,700;1,600&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --navy: #0f294a;
+      --royal: #1d4ed8;
+      --royal-soft: #eff6ff;
+      --emerald: #047857;
+      --amber: #d97706;
+    }
+
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background: radial-gradient(circle at top left, #eef4ff 0%, #f8fafc 45%, #ecfdf5 100%);
+      overflow: hidden;
+      user-select: none;
+    }
+
+    .font-serif-title {
+      font-family: 'Playfair Display', Georgia, serif;
+    }
+
+    /* Contenedor del escenario virtual 1960x1120 */
+    #viewport {
+      cursor: grab;
+      touch-action: none;
+    }
+    #viewport.dragging {
+      cursor: grabbing;
+    }
+
+    #stage {
+      width: 1960px;
+      height: 1110px;
+      transform-origin: 0 0;
+      position: relative;
+      background: linear-gradient(180deg, rgba(255,255,255,0.96) 0%, rgba(248,250,252,0.98) 100%);
+      border-radius: 28px;
+      box-shadow: 0 25px 60px -15px rgba(15, 41, 74, 0.16), 0 0 0 1px rgba(148, 163, 184, 0.25);
+    }
+
+    /* Tarjetas interactivas de nodos */
+    .map-node {
+      position: absolute;
+      transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.22s ease, opacity 0.3s ease, filter 0.3s ease;
+      cursor: pointer;
+    }
+    .map-node:hover {
+      transform: translateY(-4px) scale(1.015);
+      z-index: 30;
+    }
+
+    /* Botón pulsante tipo Genially */
+    .hotspot-btn {
+      position: absolute;
+      width: 26px;
+      height: 26px;
+      border-radius: 9999px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 800;
+      font-size: 14px;
+      line-height: 1;
+      box-shadow: 0 4px 10px rgba(0, 0, 0, 0.2);
+      transition: transform 0.2s ease;
+      z-index: 5;
+    }
+    .hotspot-btn::after {
+      content: '';
+      position: absolute;
+      inset: -4px;
+      border-radius: 9999px;
+      border: 2px solid currentColor;
+      opacity: 0;
+      animation: hotspotPulse 2.4s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
+    }
+    .map-node:hover .hotspot-btn {
+      transform: scale(1.18) rotate(90deg);
+    }
+
+    @keyframes hotspotPulse {
+      0% { transform: scale(0.85); opacity: 0.75; }
+      70% { transform: scale(1.45); opacity: 0; }
+      100% { transform: scale(1.45); opacity: 0; }
+    }
+
+    /* Animación de flujo en relaciones cruzadas */
+    .cross-path {
+      stroke-dasharray: 9 6;
+      animation: dashFlow 22s linear infinite;
+      transition: stroke-width 0.3s ease, opacity 0.3s ease, filter 0.3s ease;
+    }
+    @keyframes dashFlow {
+      to { stroke-dashoffset: -450; }
+    }
+
+    /* Modos de resaltado */
+    .mode-cross .map-node:not(.is-cross-node) {
+      opacity: 0.35;
+      filter: grayscale(0.45);
+    }
+    .mode-cross .hier-layer {
+      opacity: 0.22;
+    }
+    .mode-cross .cross-path {
+      stroke-width: 3.6;
+      animation-duration: 7s;
+      filter: drop-shadow(0 0 6px rgba(217, 119, 6, 0.65));
+    }
+    .mode-cross .cross-pill {
+      transform: scale(1.06);
+      box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.35), 0 6px 14px rgba(180, 83, 9, 0.25);
+    }
+
+    .mode-praxis .map-node:not(.is-praxis-node) {
+      opacity: 0.38;
+      filter: grayscale(0.35);
+    }
+    .mode-praxis .cross-layer {
+      opacity: 0.15;
+    }
+    .mode-praxis .praxis-path {
+      stroke-width: 3.8;
+      filter: drop-shadow(0 0 6px rgba(4, 120, 87, 0.55));
+    }
+    .mode-praxis .praxis-pill {
+      box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.35), 0 6px 14px rgba(4, 120, 87, 0.25);
+    }
+
+    /* Etiquetas conectoras HTML (nítidas y sin solapamiento) */
+    .conn-pill {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      padding: 3px 10px;
+      border-radius: 9999px;
+      font-size: 11.5px;
+      font-weight: 700;
+      font-style: italic;
+      white-space: nowrap;
+      pointer-events: none;
+      z-index: 12;
+      transition: all 0.25s ease;
+    }
+    .conn-hier {
+      background: #ffffff;
+      color: #1e3a8a;
+      border: 1.5px solid #93c5fd;
+      box-shadow: 0 2px 6px rgba(30, 58, 138, 0.08);
+    }
+    .conn-cross {
+      background: #fffbeb;
+      color: #b45309;
+      border: 1.5px solid #f59e0b;
+      box-shadow: 0 2px 8px rgba(217, 119, 6, 0.16);
+      z-index: 18;
+    }
+    .conn-praxis {
+      background: #ecfdf5;
+      color: #065f46;
+      border: 1.5px solid #34d399;
+      box-shadow: 0 2px 8px rgba(4, 120, 87, 0.14);
+      z-index: 16;
+    }
+
+    /* Animación de entrada del modal */
+    @keyframes modalIn {
+      from { opacity: 0; transform: scale(0.95) translateY(10px); }
+      to { opacity: 1; transform: scale(1) translateY(0); }
+    }
+    .modal-animate {
+      animation: modalIn 0.24s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+
+    /* Estilos de impresión en horizontal */
+    @media print {
+      @page {
+        size: landscape;
+        margin: 6mm;
+      }
+      body {
+        background: #ffffff !important;
+        overflow: visible !important;
+      }
+      .no-print {
+        display: none !important;
+      }
+      #viewport {
+        position: static !important;
+        height: auto !important;
+        width: 100% !important;
+        overflow: visible !important;
+        display: flex !important;
+        justify-content: center !important;
+        align-items: flex-start !important;
+      }
+      #stage {
+        transform: scale(0.53) !important;
+        transform-origin: top left !important;
+        box-shadow: none !important;
+        border: 1px solid #cbd5e1 !important;
+      }
+      .hotspot-btn::after {
+        animation: none !important;
+        display: none !important;
+      }
+    }
+  </style>
+</head>
+<body class="h-screen w-screen flex flex-col text-slate-800">
+
+  <!-- BARRA SUPERIOR TIPO GENIALLY -->
+  <header class="no-print shrink-0 bg-white/95 backdrop-blur-md border-b border-slate-200 px-3 sm:px-5 py-2.5 flex flex-wrap items-center justify-between gap-2 z-40 shadow-sm">
+    <!-- Identidad institucional -->
+    <div class="flex items-center gap-3 min-w-0">
+      <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-[#0f294a] to-[#1d4ed8] flex items-center justify-center text-amber-300 shadow-md shrink-0">
+        <!-- Icono SVG académico -->
+        <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/>
+          <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/>
+          <circle cx="12" cy="7" r="1.5" fill="currentColor" stroke="none"/>
+        </svg>
+      </div>
+      <div class="min-w-0">
+        <div class="flex items-center gap-2 flex-wrap">
+          <h1 class="text-sm sm:text-base font-extrabold text-[#0f294a] truncate">Historia de la Educación y Pedagogía</h1>
+          <span class="hidden md:inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-blue-50 text-blue-800 border border-blue-200">Universidad INCCA · 2026-3C</span>
+        </div>
+        <p class="text-[11px] sm:text-xs text-slate-500 truncate">
+          Estudiante: <strong class="text-slate-700">Karen Lizeth Hortua Cifuentes</strong> · Cód. 1.100.509.923
+        </p>
+      </div>
+    </div>
+
+    <!-- Controles interactivos -->
+    <div class="flex items-center gap-1.5 sm:gap-2 flex-wrap">
+      <!-- Pregunta orientadora -->
+      <button id="btn-question" onclick="openQuestionModal()" class="px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 transition flex items-center gap-1.5 border border-slate-200" title="Ver pregunta orientadora">
+        <svg class="w-4 h-4 text-blue-700" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+        <span class="hidden lg:inline">Pregunta</span>
+      </button>
+
+      <!-- Resaltar Relaciones Cruzadas -->
+      <button id="btn-cross" onclick="toggleMode('cross')" class="px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 transition flex items-center gap-1.5" title="Resaltar las 6 relaciones cruzadas">
+        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+        <span>Rel. Cruzadas</span>
+      </button>
+
+      <!-- Resaltar Eje del Licenciado -->
+      <button id="btn-praxis" onclick="toggleMode('praxis')" class="px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-300 transition flex items-center gap-1.5" title="Resaltar la integración del Licenciado en Educación">
+        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg>
+        <span>Eje Licenciado</span>
+      </button>
+
+      <!-- Panel de Proposiciones -->
+      <button onclick="openPropositionsModal()" class="px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-blue-50 hover:bg-blue-100 text-blue-800 border border-blue-200 transition flex items-center gap-1.5" title="Ver todas las proposiciones y referencias APA 7">
+        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+        <span class="hidden sm:inline">Proposiciones</span>
+      </button>
+
+      <!-- Controles de Zoom -->
+      <div class="flex items-center bg-slate-100 rounded-xl border border-slate-200 p-0.5">
+        <button onclick="adjustZoom(-0.12)" class="w-7 h-7 rounded-lg hover:bg-white text-slate-700 font-bold text-sm flex items-center justify-center transition" title="Alejar">−</button>
+        <span id="zoom-label" class="px-1.5 text-[11px] font-bold text-slate-600 min-w-[42px] text-center">100%</span>
+        <button onclick="adjustZoom(0.12)" class="w-7 h-7 rounded-lg hover:bg-white text-slate-700 font-bold text-sm flex items-center justify-center transition" title="Acercar">+</button>
+        <button onclick="fitToScreen()" class="px-2 h-7 rounded-lg hover:bg-white text-[11px] font-semibold text-blue-700 transition" title="Ajustar a pantalla">Ajustar</button>
+      </div>
+
+      <!-- Pantalla completa -->
+      <button onclick="toggleFullscreen()" class="p-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 transition" title="Modo Presentación (Pantalla completa)">
+        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>
+      </button>
+
+      <!-- Imprimir horizontal -->
+      <button onclick="window.print()" class="px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-[#0f294a] hover:bg-[#1b3d6d] text-white shadow-sm transition flex items-center gap-1.5" title="Imprimir o guardar en PDF horizontal">
+        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+        <span class="hidden md:inline">PDF Horizontal</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- ÁREA INTERACTIVA DEL MAPA (ZOOM + ARRASTRE) -->
+  <main id="viewport" class="relative flex-1 overflow-hidden w-full">
+    <div id="stage">
+      <!-- CAPA 1: SVG DE CONEXIONES JERÁRQUICAS, CRUZADAS Y DEL LICENCIADO -->
+      <svg id="connections-svg" class="absolute inset-0 w-full h-full pointer-events-none" viewBox="0 0 1960 1110" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <marker id="arr-navy" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+            <path d="M 0 1.2 L 9 5 L 0 8.8 z" fill="#1e3a8a"/>
+          </marker>
+          <marker id="arr-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+            <path d="M 0 1.2 L 9 5 L 0 8.8 z" fill="#3b82f6"/>
+          </marker>
+          <marker id="arr-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+            <path d="M 0 1.2 L 9 5 L 0 8.8 z" fill="#d97706"/>
+          </marker>
+          <marker id="arr-emerald" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto">
+            <path d="M 0 1.2 L 9 5 L 0 8.8 z" fill="#047857"/>
+          </marker>
+        </defs>
+
+        <!-- ===== CAPA JERÁRQUICA ===== -->
+        <g class="hier-layer" fill="none" stroke="#1e3a8a" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <!-- Nivel 1 (y=124) a Nivel 2 (y=194) -->
+          <path d="M 980 124 L 980 148"/>
+          <path d="M 196 148 L 1764 148"/>
+          <path d="M 196 148 L 196 190" marker-end="url(#arr-navy)"/>
+          <path d="M 588 148 L 588 190" marker-end="url(#arr-navy)"/>
+          <path d="M 980 148 L 980 190" marker-end="url(#arr-navy)"/>
+          <path d="M 1372 148 L 1372 190" marker-end="url(#arr-navy)"/>
+          <path d="M 1764 148 L 1764 190" marker-end="url(#arr-navy)"/>
+
+          <!-- Nivel 2 a Nivel 3 -->
+          <!-- Col 1: Tronco izquierdo para las 5 corrientes del S. XVIII -->
+          <path d="M 196 282 L 196 320 L 42 320 L 42 838" stroke="#2563eb"/>
+          <path d="M 42 414 L 62 414" stroke="#2563eb" marker-end="url(#arr-blue)"/>
+          <path d="M 42 520 L 62 520" stroke="#2563eb" marker-end="url(#arr-blue)"/>
+          <path d="M 42 626 L 62 626" stroke="#2563eb" marker-end="url(#arr-blue)"/>
+          <path d="M 42 732 L 62 732" stroke="#2563eb" marker-end="url(#arr-blue)"/>
+          <path d="M 42 838 L 62 838" stroke="#2563eb" marker-end="url(#arr-blue)"/>
+
+          <!-- Col 2: Nivel 2 -> 2A -> 2B -> 2C -->
+          <path d="M 588 282 L 588 364" stroke="#2563eb" marker-end="url(#arr-blue)"/>
+          <path d="M 588 482 L 588 538" stroke="#2563eb" marker-end="url(#arr-blue)"/>
+          <path d="M 588 672 L 588 728" stroke="#2563eb" marker-end="url(#arr-blue)"/>
+
+          <!-- Col 3: Nivel 2 -> 3A -> 3B -> 3C -->
+          <path d="M 980 282 L 980 364" stroke="#2563eb" marker-end="url(#arr-blue)"/>
+          <path d="M 980 482 L 980 538" stroke="#2563eb" marker-end="url(#arr-blue)"/>
+          <path d="M 980 672 L 980 728" stroke="#2563eb" marker-end="url(#arr-blue)"/>
+
+          <!-- Col 4: Nivel 2 -> 4A -> 4B -> 4C -->
+          <path d="M 1372 282 L 1372 364" stroke="#2563eb" marker-end="url(#arr-blue)"/>
+          <path d="M 1372 482 L 1372 538" stroke="#2563eb" marker-end="url(#arr-blue)"/>
+          <path d="M 1372 672 L 1372 728" stroke="#2563eb" marker-end="url(#arr-blue)"/>
+
+          <!-- Col 5: Nivel 2 -> 5A -> 5B -> 5C -->
+          <path d="M 1764 282 L 1764 364" stroke="#2563eb" marker-end="url(#arr-blue)"/>
+          <path d="M 1764 482 L 1764 538" stroke="#2563eb" marker-end="url(#arr-blue)"/>
+          <path d="M 1764 672 L 1764 728" stroke="#2563eb" marker-end="url(#arr-blue)"/>
+        </g>
+
+        <!-- ===== CAPA DE RELACIONES CRUZADAS (6 conexiones en ámbar animado) ===== -->
+        <g class="cross-layer" fill="none" stroke="#d97706" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+          <!-- RC1: Naturalista (Rousseau) -> Escuela Nueva (Concepto) -->
+          <path class="cross-path" d="M 358 520 L 396 520 L 396 318 L 868 318 L 868 364" marker-end="url(#arr-amber)"/>
+
+          <!-- RC6: Pedagogía Política (Condorcet) -> Contexto Histórico en Colombia -->
+          <path class="cross-path" d="M 358 732 L 378 732 L 378 296 L 1660 296 L 1660 364" marker-end="url(#arr-amber)"/>
+
+          <!-- RC2: Idealista Alemana (Fröbel) -> Métodos Activos -->
+          <path class="cross-path" d="M 748 808 L 816 808" marker-end="url(#arr-amber)"/>
+
+          <!-- RC3: Métodos Activos -> Aprendizaje Significativo -->
+          <path class="cross-path" d="M 1140 808 L 1208 808" marker-end="url(#arr-amber)"/>
+
+          <!-- RC4: Rol del Docente -> Reivindicación del Saber -->
+          <path class="cross-path" d="M 1532 607 L 1600 607" marker-end="url(#arr-amber)"/>
+
+          <!-- RC5: Aprendizaje Significativo -> ABP -->
+          <path class="cross-path" d="M 1532 808 L 1600 808" marker-end="url(#arr-amber)"/>
+        </g>
+
+        <!-- ===== CAPA DEL EJE TRANSVERSAL DEL LICENCIADO (5 flechas esmeralda) ===== -->
+        <g class="praxis-layer" fill="none" stroke="#047857" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+          <path class="praxis-path" d="M 210 884 L 210 966" marker-end="url(#arr-emerald)"/>
+          <path class="praxis-path" d="M 588 884 L 588 966" marker-end="url(#arr-emerald)"/>
+          <path class="praxis-path" d="M 980 884 L 980 966" marker-end="url(#arr-emerald)"/>
+          <path class="praxis-path" d="M 1372 884 L 1372 966" marker-end="url(#arr-emerald)"/>
+          <path class="praxis-path" d="M 1764 884 L 1764 966" marker-end="url(#arr-emerald)"/>
+        </g>
+      </svg>
+
+      <!-- CAPA 2: PALABRAS DE ENLACE (CONECTORES) -->
+      <!-- Nivel 1 -> Nivel 2 -->
+      <div class="conn-pill conn-hier hier-layer" style="left: 196px; top: 168px;">comprende</div>
+      <div class="conn-pill conn-hier hier-layer" style="left: 588px; top: 168px;">evoluciona hacia</div>
+      <div class="conn-pill conn-hier hier-layer" style="left: 980px; top: 168px;">impulsa</div>
+      <div class="conn-pill conn-hier hier-layer" style="left: 1372px; top: 168px;">se consolida en</div>
+      <div class="conn-pill conn-hier hier-layer" style="left: 1764px; top: 168px;">se contextualiza en</div>
+
+      <!-- Nivel 2 -> Nivel 3 -->
+      <div class="conn-pill conn-hier hier-layer" style="left: 120px; top: 320px;">abarca</div>
+      <div class="conn-pill conn-hier hier-layer" style="left: 588px; top: 344px;">responde a</div>
+      <div class="conn-pill conn-hier hier-layer" style="left: 980px; top: 344px;">se define por</div>
+      <div class="conn-pill conn-hier hier-layer" style="left: 1372px; top: 344px;">reconoce</div>
+      <div class="conn-pill conn-hier hier-layer" style="left: 1764px; top: 344px;">surge desde</div>
+
+      <!-- Nivel 3 -> Nivel 4 -->
+      <div class="conn-pill conn-hier hier-layer" style="left: 588px; top: 510px;">contrasta con</div>
+      <div class="conn-pill conn-hier hier-layer" style="left: 588px; top: 700px;">representada por</div>
+
+      <div class="conn-pill conn-hier hier-layer" style="left: 980px; top: 510px;">reconfigura</div>
+      <div class="conn-pill conn-hier hier-layer" style="left: 980px; top: 700px;">se materializa en</div>
+
+      <div class="conn-pill conn-hier hier-layer" style="left: 1372px; top: 510px;">demanda</div>
+      <div class="conn-pill conn-hier hier-layer" style="left: 1372px; top: 700px;">promueve</div>
+
+      <div class="conn-pill conn-hier hier-layer" style="left: 1764px; top: 510px;">garantiza</div>
+      <div class="conn-pill conn-hier hier-layer" style="left: 1764px; top: 700px;">incorpora</div>
+
+      <!-- Conectores de Relaciones Cruzadas (6) -->
+      <div class="conn-pill conn-cross cross-pill cross-layer" style="left: 716px; top: 318px;">inspira el paidocentrismo de</div>
+      <div class="conn-pill conn-cross cross-pill cross-layer" style="left: 1176px; top: 296px;">antecede la defensa de la educación pública</div>
+      <div class="conn-pill conn-cross cross-pill cross-layer" style="left: 784px; top: 782px;">antecede</div>
+      <div class="conn-pill conn-cross cross-pill cross-layer" style="left: 1176px; top: 782px;">fundamenta</div>
+      <div class="conn-pill conn-cross cross-pill cross-layer" style="left: 1568px; top: 581px;">se articula con</div>
+      <div class="conn-pill conn-cross cross-pill cross-layer" style="left: 1568px; top: 782px;">se materializa en</div>
+
+      <!-- Conectores hacia el Eje del Licenciado (5) -->
+      <div class="conn-pill conn-praxis praxis-pill praxis-layer" style="left: 210px; top: 924px;">fundamenta críticamente</div>
+      <div class="conn-pill conn-praxis praxis-pill praxis-layer" style="left: 588px; top: 924px;">aporta visión integral a</div>
+      <div class="conn-pill conn-praxis praxis-pill praxis-layer" style="left: 980px; top: 924px;">orienta la didáctica activa de</div>
+      <div class="conn-pill conn-praxis praxis-pill praxis-layer" style="left: 1372px; top: 924px;">fortalece la mediación de</div>
+      <div class="conn-pill conn-praxis praxis-pill praxis-layer" style="left: 1764px; top: 924px;">empodera el rol político-social de</div>
+
+      <!-- CAPA 3: NODOS DEL MAPA CONCEPTUAL (Renderizados dinámicamente desde JS para total consistencia) -->
+      <div id="nodes-container"></div>
+    </div>
+  </main>
+
+  <!-- LEYENDA VISUAL INFERIOR -->
+  <footer class="no-print shrink-0 bg-white/95 backdrop-blur-md border-t border-slate-200 px-4 py-2 flex flex-wrap items-center justify-between gap-3 z-40 text-[11px] sm:text-xs text-slate-600">
+    <div class="flex flex-wrap items-center gap-3 sm:gap-5">
+      <span class="font-bold text-slate-800 uppercase tracking-wider text-[10px]">Convenciones:</span>
+      <span class="flex items-center gap-1.5"><span class="w-3.5 h-3.5 rounded bg-[#0f294a] inline-block"></span>Nivel 1: Central</span>
+      <span class="flex items-center gap-1.5"><span class="w-3.5 h-3.5 rounded bg-[#1d4ed8] inline-block"></span>Nivel 2: Ejes</span>
+      <span class="flex items-center gap-1.5"><span class="w-3.5 h-3.5 rounded bg-blue-50 border-2 border-blue-400 inline-block"></span>Nivel 3–4: Subordinados</span>
+      <span class="flex items-center gap-1.5"><span class="w-3.5 h-3.5 rounded bg-[#047857] inline-block"></span>Eje Integrador: Licenciado</span>
+      <span class="flex items-center gap-1.5"><span class="w-6 border-t-2 border-blue-800 inline-block"></span>Jerárquica</span>
+      <span class="flex items-center gap-1.5"><span class="w-6 border-t-2 border-dashed border-amber-600 inline-block"></span>Relación Cruzada</span>
+    </div>
+    <div class="text-slate-500 font-medium hidden xl:block">
+      Haz clic en cualquier bloque o botón <span class="inline-flex items-center justify-center w-4 h-4 rounded-full bg-amber-500 text-white font-bold text-[10px]">+</span> para explorar autores, proposiciones y citas APA 7.
+    </div>
+  </footer>
+
+  <!-- MODAL DE DETALLE DE NODO -->
+  <div id="node-modal" class="no-print fixed inset-0 bg-slate-900/55 backdrop-blur-sm hidden items-center justify-center p-4 z-50" onclick="closeModalOnBackdrop(event, 'node-modal')">
+    <div class="modal-animate bg-white rounded-3xl max-w-2xl w-full shadow-2xl overflow-hidden border border-slate-200">
+      <div id="modal-header" class="px-6 py-5 text-white flex items-start justify-between gap-4">
+        <div class="flex items-center gap-4">
+          <div id="modal-icon" class="w-12 h-12 rounded-2xl bg-white/15 backdrop-blur flex items-center justify-center shrink-0"></div>
+          <div>
+            <span id="modal-badge" class="inline-block px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wider bg-white/20 mb-1"></span>
+            <h2 id="modal-title" class="text-lg sm:text-xl font-extrabold leading-snug"></h2>
+          </div>
+        </div>
+        <button onclick="closeModal('node-modal')" class="w-8 h-8 rounded-full bg-white/15 hover:bg-white/30 flex items-center justify-center text-white transition shrink-0" aria-label="Cerrar">✕</button>
+      </div>
+
+      <div class="p-6 space-y-4 max-h-[70vh] overflow-y-auto">
+        <div>
+          <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400 mb-1">Explicación Conceptual</h3>
+          <p id="modal-desc" class="text-sm sm:text-[15px] text-slate-700 leading-relaxed"></p>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div class="bg-slate-50 rounded-2xl p-3.5 border border-slate-200/80">
+            <h4 class="text-[11px] font-bold uppercase tracking-wider text-blue-800 mb-1">Autores / Hitos Clave</h4>
+            <p id="modal-authors" class="text-xs sm:text-sm text-slate-700 font-medium"></p>
+          </div>
+          <div class="bg-amber-50/70 rounded-2xl p-3.5 border border-amber-200/80">
+            <h4 class="text-[11px] font-bold uppercase tracking-wider text-amber-800 mb-1">Proposición Completa</h4>
+            <p id="modal-prop" class="text-xs sm:text-sm text-slate-800 italic leading-snug"></p>
+          </div>
+        </div>
+
+        <div class="bg-emerald-50/60 rounded-2xl p-3.5 border border-emerald-200/80">
+          <h4 class="text-[11px] font-bold uppercase tracking-wider text-emerald-800 mb-1">Sustento Académico (APA 7.ª ed.)</h4>
+          <p id="modal-apa" class="text-xs sm:text-sm text-slate-700 leading-relaxed"></p>
+        </div>
+      </div>
+
+      <div class="px-6 py-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-between">
+        <button onclick="navigateNode(-1)" class="px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 transition">← Anterior</button>
+        <span id="modal-counter" class="text-xs font-semibold text-slate-400"></span>
+        <button onclick="navigateNode(1)" class="px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-[#0f294a] hover:bg-[#1b3d6d] text-white transition">Siguiente →</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL DE PREGUNTA ORIENTADORA -->
+  <div id="question-modal" class="no-print fixed inset-0 bg-slate-900/55 backdrop-blur-sm hidden items-center justify-center p-4 z-50" onclick="closeModalOnBackdrop(event, 'question-modal')">
+    <div class="modal-animate bg-white rounded-3xl max-w-xl w-full shadow-2xl overflow-hidden border border-slate-200">
+      <div class="bg-gradient-to-r from-[#0f294a] to-[#1d4ed8] px-6 py-5 text-white flex items-center justify-between">
+        <h2 class="text-lg font-extrabold">Pregunta Orientadora del Mapa</h2>
+        <button onclick="closeModal('question-modal')" class="w-8 h-8 rounded-full bg-white/15 hover:bg-white/30 flex items-center justify-center">✕</button>
+      </div>
+      <div class="p-6 space-y-4">
+        <blockquote class="font-serif-title italic text-lg sm:text-xl text-[#0f294a] bg-amber-50/70 border-l-4 border-amber-500 p-4 rounded-r-2xl leading-relaxed">
+          “¿Cómo se articulan las corrientes pedagógicas del siglo XVIII al XXI, la Escuela Nueva y la Pedagogía Contemporánea con el desarrollo del Movimiento Pedagógico en Colombia y la praxis del Licenciado en Educación?”
+        </blockquote>
+        <p class="text-sm text-slate-600 leading-relaxed">
+          Este mapa responde de manera jerárquica y relacional mostrando cómo las ideas ilustradas sobre infancia y educación pública, la tensión industrial del siglo XIX, el giro activo de la Escuela Nueva y el Aprendizaje Significativo convergen en el Movimiento Pedagógico colombiano y en metodologías como el ABP, redefiniendo al Licenciado como un intelectual reflexivo y mediador crítico.
+        </p>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL DE PROPOSICIONES Y REFERENCIAS -->
+  <div id="propositions-modal" class="no-print fixed inset-0 bg-slate-900/55 backdrop-blur-sm hidden items-center justify-center p-4 z-50" onclick="closeModalOnBackdrop(event, 'propositions-modal')">
+    <div class="modal-animate bg-white rounded-3xl max-w-4xl w-full shadow-2xl overflow-hidden border border-slate-200 flex flex-col max-h-[88vh]">
+      <div class="bg-gradient-to-r from-[#0f294a] to-[#1d4ed8] px-6 py-4 text-white flex items-center justify-between shrink-0">
+        <div>
+          <h2 class="text-lg font-extrabold">Matriz de Proposiciones y Referencias (APA 7)</h2>
+          <p class="text-xs text-blue-100">Lectura estructurada de relaciones jerárquicas, cruzadas e integración del Licenciado</p>
+        </div>
+        <button onclick="closeModal('propositions-modal')" class="w-8 h-8 rounded-full bg-white/15 hover:bg-white/30 flex items-center justify-center">✕</button>
+      </div>
+      <div class="p-6 overflow-y-auto space-y-6">
+        <div>
+          <h3 class="text-xs font-extrabold uppercase tracking-wider text-amber-700 mb-2">6 Relaciones Cruzadas Clave</h3>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5 text-xs sm:text-sm">
+            <div class="p-3 rounded-xl bg-amber-50/70 border border-amber-200"><strong>1. Pedagogía Naturalista (Rousseau)</strong> <em class="text-amber-800 font-bold">inspira el paidocentrismo de</em> <strong>la Escuela Nueva</strong>.</div>
+            <div class="p-3 rounded-xl bg-amber-50/70 border border-amber-200"><strong>2. Pedagogía Idealista Alemana (Fröbel)</strong> <em class="text-amber-800 font-bold">antecede</em> <strong>los Métodos Activos</strong>.</div>
+            <div class="p-3 rounded-xl bg-amber-50/70 border border-amber-200"><strong>3. Los Métodos Activos</strong> <em class="text-amber-800 font-bold">fundamentan</em> <strong>el Aprendizaje Significativo</strong>.</div>
+            <div class="p-3 rounded-xl bg-amber-50/70 border border-amber-200"><strong>4. El Rol del Docente mediador</strong> <em class="text-amber-800 font-bold">se articula con</em> <strong>la Reivindicación del Saber Pedagógico</strong>.</div>
+            <div class="p-3 rounded-xl bg-amber-50/70 border border-amber-200"><strong>5. El Aprendizaje Significativo</strong> <em class="text-amber-800 font-bold">se materializa en</em> <strong>el Aprendizaje Basado en Problemas (ABP)</strong>.</div>
+            <div class="p-3 rounded-xl bg-amber-50/70 border border-amber-200"><strong>6. La Pedagogía Política (Condorcet)</strong> <em class="text-amber-800 font-bold">antecede la defensa de la educación pública</em> en <strong>Colombia</strong>.</div>
+          </div>
+        </div>
+
+        <div>
+          <h3 class="text-xs font-extrabold uppercase tracking-wider text-emerald-700 mb-2">Integración Transversal del Licenciado en Educación</h3>
+          <p class="text-xs sm:text-sm text-slate-700 bg-emerald-50/70 border border-emerald-200 rounded-xl p-3.5 leading-relaxed">
+            La <strong>Pedagogía del Siglo XVIII</strong> <em>fundamenta críticamente</em>, la <strong>Educación de los Siglos XIX y XX</strong> <em>aporta visión integral a</em>, la <strong>Escuela Nueva</strong> <em>orienta la didáctica activa de</em>, la <strong>Pedagogía Contemporánea</strong> <em>fortalece la mediación de</em> y el <strong>Movimiento Pedagógico en Colombia</strong> <em>empodera el rol político-social de</em> la <strong>Praxis y Función del Licenciado en Educación</strong>.
+          </p>
+        </div>
+
+        <div>
+          <h3 class="text-xs font-extrabold uppercase tracking-wider text-blue-800 mb-2">Referencias Bibliográficas (Normas APA 7.ª ed.)</h3>
+          <ul class="space-y-2 text-xs text-slate-700 leading-relaxed pl-4 list-disc">
+            <li>Abbagnano, N., &amp; Visalberghi, A. (2019). <em>Historia de la pedagogía</em> (2.ª ed.). Fondo de Cultura Económica.</li>
+            <li>Ausubel, D. P., Novak, J. D., &amp; Hanesian, H. (1983). <em>Psicología educativa: Un punto de vista cognoscitivo</em> (2.ª ed.). Editorial Trillas.</li>
+            <li>Congreso de la República de Colombia. (1994). <em>Ley 115 de 1994. Ley General de Educación</em>. Diario Oficial No. 41.214.</li>
+            <li>Constitución Política de Colombia. (1991). Artículo 67. Asamblea Nacional Constituyente.</li>
+            <li>Dewey, J. (1995). <em>Democracia y educación</em>. Ediciones Morata. (Obra original publicada en 1916).</li>
+            <li>Fundación Escuela Nueva Volvamos a la Gente. (2020). <em>Historia de Escuela Nueva en Colombia</em>. https://escuelanueva.org/</li>
+            <li>Morales Bueno, P., &amp; Landa Fitzgerald, V. (2004). Aprendizaje basado en problemas. <em>Theoria</em>, 13(1), 145–157.</li>
+            <li>Tamayo Valencia, A. (2006). El Movimiento Pedagógico en Colombia (Un encuentro de los maestros con la pedagogía). <em>Revista HISTEDBR On-line</em>, (24), 102–113.</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // ICONOS SVG PERSONALIZADOS POR TEMÁTICA
+    // =========================================================================
+    const ICONS = {
+      compassBook: `<svg viewBox="0 0 36 36" fill="none" class="w-full h-full"><circle cx="18" cy="18" r="16" fill="rgba(255,255,255,0.14)"/><path d="M9 12.5C9 11.1 10.1 10 11.5 10H16.5C17.3 10 18 10.7 18 11.5V25C18 24.2 17.3 23.5 16.5 23.5H11.5C10.1 23.5 9 24.6 9 26V12.5Z" stroke="#fde68a" stroke-width="1.8" stroke-linejoin="round"/><path d="M27 12.5C27 11.1 25.9 10 24.5 10H19.5C18.7 10 18 10.7 18 11.5V25C18 24.2 18.7 23.5 19.5 23.5H24.5C25.9 23.5 27 24.6 27 26V12.5Z" stroke="#fde68a" stroke-width="1.8" stroke-linejoin="round"/><path d="M18 5L19.4 7.8L18 9.2L16.6 7.8L18 5Z" fill="#fbbf24"/></svg>`,
+      quill: `<svg viewBox="0 0 32 32" fill="none" class="w-full h-full"><path d="M24 6C17 6 11 11.5 9 21L7 26L12 24C20.5 22 26 15.5 26 8.5C26 7 25.2 6 24 6Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M9 21L18 13" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="22" cy="10" r="1.5" fill="currentColor"/></svg>`,
+      factory: `<svg viewBox="0 0 32 32" fill="none" class="w-full h-full"><path d="M4 26V14L12 18V14L20 18V8H27V26H4Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><rect x="9" y="21" width="3" height="3" fill="currentColor"/><rect x="15" y="21" width="3" height="3" fill="currentColor"/><rect x="21" y="21" width="3" height="3" fill="currentColor"/></svg>`,
+      sprout: `<svg viewBox="0 0 32 32" fill="none" class="w-full h-full"><path d="M16 26V14" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M16 15C16 9.5 20.5 6 26 6C26 11.5 22.5 16 16 16" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M16 18C16 13.5 12 10 6 10C6 15 9.5 18.5 16 18.5" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M10 26H22" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>`,
+      brain: `<svg viewBox="0 0 32 32" fill="none" class="w-full h-full"><circle cx="16" cy="16" r="10" stroke="currentColor" stroke-width="2"/><circle cx="16" cy="16" r="3" fill="currentColor"/><path d="M16 6V13M16 19V26M6 16H13M19 16H26" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>`,
+      colombia: `<svg viewBox="0 0 32 32" fill="none" class="w-full h-full"><path d="M6 25V7H25L21.5 12.5L25 18H6" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="13" cy="12.5" r="2" fill="currentColor"/></svg>`,
+      teacher: `<svg viewBox="0 0 36 36" fill="none" class="w-full h-full"><circle cx="18" cy="18" r="16" fill="rgba(255,255,255,0.16)"/><path d="M7 15L18 9.5L29 15L18 20.5L7 15Z" stroke="#a7f3d0" stroke-width="1.9" stroke-linejoin="round"/><path d="M11 17.5V23C11 24.8 14.2 26.5 18 26.5C21.8 26.5 25 24.8 25 23V17.5" stroke="#a7f3d0" stroke-width="1.9" stroke-linecap="round"/><path d="M29 15V22" stroke="#fde68a" stroke-width="1.9" stroke-linecap="round"/></svg>`,
+      eye: `<svg viewBox="0 0 24 24" fill="none" class="w-full h-full"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6z" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="2.8" fill="currentColor"/></svg>`,
+      leaf: `<svg viewBox="0 0 24 24" fill="none" class="w-full h-full"><path d="M5 20C5 11 11 5 20 4C19 13 13 19 5 20Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M5 20L14 11" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>`,
+      heart: `<svg viewBox="0 0 24 24" fill="none" class="w-full h-full"><path d="M12 20s-7-4.5-9-8.5C1.5 8.5 3.5 5 7 5c2 0 3.7 1.1 5 2.7C13.3 6.1 15 5 17 5c3.5 0 5.5 3.5 4 6.5-2 4-9 8.5-9 8.5z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>`,
+      scale: `<svg viewBox="0 0 24 24" fill="none" class="w-full h-full"><path d="M12 3v18M5 7h14M7 7l-3 6h6L7 7zm10 0l-3 6h6l-3-6zM8 21h8" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+      spark: `<svg viewBox="0 0 24 24" fill="none" class="w-full h-full"><path d="M12 3l2.2 6.2L20.5 11l-6.3 2.2L12 19.5l-2.2-6.3L3.5 11l6.3-1.8L12 3z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>`,
+      gear: `<svg viewBox="0 0 24 24" fill="none" class="w-full h-full"><circle cx="12" cy="12" r="3.5" stroke="currentColor" stroke-width="2"/><path d="M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1L7 17M17 7l2.1-2.1" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>`,
+      users: `<svg viewBox="0 0 24 24" fill="none" class="w-full h-full"><circle cx="9" cy="8" r="3" stroke="currentColor" stroke-width="2"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="17" cy="9" r="2.5" stroke="currentColor" stroke-width="1.8"/><path d="M16 14.5c2.8.4 5 2.7 5 5.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>`,
+      puzzle: `<svg viewBox="0 0 24 24" fill="none" class="w-full h-full"><path d="M10 3h4v3a2 2 0 1 0 0 4v3h3a2 2 0 1 1 0 4h-3v4h-4v-3a2 2 0 1 1-4 0v3H3v-7h3a2 2 0 1 0 0-4H3V3h7z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>`
+    };
+
+    // =========================================================================
+    // DATOS COMPLETOS DE LOS 24 NODOS DEL MAPA CONCEPTUAL
+    // =========================================================================
+    const NODES = [
+      // NIVEL 1: CONCEPTO CENTRAL
+      {
+        id: 'central', level: 1, x: 540, y: 20, w: 880, h: 104, icon: 'compassBook',
+        title: 'EVOLUCIÓN HISTÓRICA DE LA PEDAGOGÍA (S. XVIII–XXI)',
+        subtitle: 'Y TRANSFORMACIÓN DE LA PRAXIS EDUCATIVA',
+        badge: 'Nivel 1 · Concepto Central',
+        desc: 'Eje articulador que integra la transición desde las corrientes ilustradas del siglo XVIII hasta los paradigmas contemporáneos y el Movimiento Pedagógico en Colombia, demostrando que la praxis docente actual es resultado de debates históricos sobre la infancia, la ciudadanía y el saber pedagógico.',
+        authors: 'Ilustración, Idealismo, Escuela Nueva, Constructivismo y Movimiento Pedagógico Colombiano.',
+        prop: 'La Evolución Histórica de la Pedagogía (S. XVIII–XXI) comprende la Pedagogía del Siglo XVIII, evoluciona hacia la Educación de los Siglos XIX y XX, impulsa la Escuela Nueva, se consolida en la Pedagogía Contemporánea y se contextualiza en el Movimiento Pedagógico en Colombia.',
+        apa: 'Abbagnano, N., & Visalberghi, A. (2019). Historia de la pedagogía (2.ª ed.). Fondo de Cultura Económica.',
+        isPraxis: true
+      },
+
+      // NIVEL 2: 5 EJES PRINCIPALES
+      {
+        id: 'eje1', level: 2, x: 36, y: 194, w: 320, h: 88, icon: 'quill',
+        title: '1. Pedagogía del Siglo XVIII',
+        subtitle: 'Ilustración, Razón y Naturaleza',
+        badge: 'Nivel 2 · Eje Principal 1',
+        desc: 'Periodo de ruptura con la escolástica autoritaria. La razón, la observación sensible y la defensa de la educación pública abrieron cinco corrientes fundacionales de la pedagogía moderna.',
+        authors: 'Condillac, Diderot, Helvétius, Rousseau, Basedow, La Chalotais, Condorcet, Kant y Pestalozzi.',
+        prop: 'La Pedagogía del Siglo XVIII abarca las corrientes sensualista, naturalista, filantrópica, política e idealista.',
+        apa: 'Abbagnano, N., & Visalberghi, A. (2019). Historia de la pedagogía. Fondo de Cultura Económica.'
+      },
+      {
+        id: 'eje2', level: 2, x: 428, y: 194, w: 320, h: 88, icon: 'factory',
+        title: '2. Educación Siglos XIX y XX',
+        subtitle: 'Industrialización e Idealismo Alemán',
+        badge: 'Nivel 2 · Eje Principal 2',
+        desc: 'Etapa marcada por la tensión entre la escolarización masiva exigida por la Revolución Industrial y la defensa humanista de la formación integral del espíritu (Bildung) planteada por el idealismo alemán.',
+        authors: 'Fichte, Hegel, Schleiermacher, Goethe y Friedrich Fröbel.',
+        prop: 'La Educación de los Siglos XIX y XX responde a la influencia de los trabajos industriales y contrasta con la Pedagogía Idealista Alemana.',
+        apa: 'Abbagnano, N., & Visalberghi, A. (2019). Historia de la pedagogía. Fondo de Cultura Económica.'
+      },
+      {
+        id: 'eje3', level: 2, x: 820, y: 194, w: 320, h: 88, icon: 'sprout',
+        title: '3. La Escuela Nueva',
+        subtitle: 'Renovación y Educación Activa',
+        badge: 'Nivel 2 · Eje Principal 3',
+        desc: 'Movimiento renovador que desplazó el centro de la enseñanza desde el libro y el autoritarismo hacia el niño activo, el aprendizaje mediante la experiencia y la vida democrática en el aula.',
+        authors: 'John Dewey, María Montessori, Ovide Decroly, Célestin Freinet; en Colombia: Vicky Colbert y Óscar Mogollón.',
+        prop: 'La Escuela Nueva se define por el paidocentrismo, reconfigura la relación enseñanza-aprendizaje y se materializa en métodos activos.',
+        apa: 'Dewey, J. (1995). Democracia y educación. Ediciones Morata. (Obra original publicada en 1916).'
+      },
+      {
+        id: 'eje4', level: 2, x: 1212, y: 194, w: 320, h: 88, icon: 'brain',
+        title: '4. Pedagogía Contemporánea',
+        subtitle: 'Enfoque Cognitivo y Crítico',
+        badge: 'Nivel 2 · Eje Principal 4',
+        desc: 'Paradigma sustentado en la psicología cognitiva y el constructivismo que concibe el aprendizaje como reconstrucción activa de significados, redefiniendo el papel del estudiante y del maestro mediador.',
+        authors: 'David Ausubel, Joseph Novak y Helen Hanesian.',
+        prop: 'La Pedagogía Contemporánea reconoce al estudiante activo y crítico, demanda un docente mediador y promueve el Aprendizaje Significativo.',
+        apa: 'Ausubel, D. P., Novak, J. D., & Hanesian, H. (1983). Psicología educativa: Un punto de vista cognoscitivo (2.ª ed.). Trillas.'
+      },
+      {
+        id: 'eje5', level: 2, x: 1604, y: 194, w: 320, h: 88, icon: 'colombia',
+        title: '5. Movimiento Pedagógico',
+        subtitle: 'Colombia (Siglos XIX a XXI)',
+        badge: 'Nivel 2 · Eje Principal 5',
+        desc: 'Proceso histórico, cultural y político del magisterio colombiano que reivindicó al docente como sujeto de saber pedagógico, incidió en la Ley 115 de 1994 y dialoga con metodologías emergentes como el ABP.',
+        authors: 'FECODE (1982), CEID, Grupo de Historia de la Práctica Pedagógica, Alfonso Tamayo Valencia.',
+        prop: 'El Movimiento Pedagógico en Colombia surge desde luchas históricas y reformas educativas, garantiza la reivindicación del saber pedagógico e incorpora metodologías emergentes como el ABP.',
+        apa: 'Tamayo Valencia, A. (2006). El Movimiento Pedagógico en Colombia. Revista HISTEDBR On-line, (24), 102–113.'
+      },
+
+      // COLUMNA 1: SIGLO XVIII (5 CORRIENTES)
+      {
+        id: 'c1_sens', level: 3, x: 66, y: 368, w: 292, h: 92, icon: 'eye',
+        title: 'Sensualista',
+        subtitle: 'Condillac, Diderot y Helvétius · Conocimiento desde la experiencia sensorial',
+        badge: 'Siglo XVIII · Nivel 3–4',
+        desc: 'Afirmó que todo conocimiento humano se origina en las sensaciones y la experiencia. Al negar las ideas innatas, otorgó a la educación un poder decisivo para transformar la inteligencia y reducir desigualdades sociales.',
+        authors: 'Étienne Bonnot de Condillac, Denis Diderot y Claude-Adrien Helvétius.',
+        prop: 'La Pedagogía del Siglo XVIII abarca la corriente Sensualista, que explica el aprendizaje a partir de la experiencia sensorial.',
+        apa: 'Abbagnano, N., & Visalberghi, A. (2019). Historia de la pedagogía. Fondo de Cultura Económica.'
+      },
+      {
+        id: 'c1_nat', level: 3, x: 66, y: 474, w: 292, h: 92, icon: 'leaf', isCross: true,
+        title: 'Naturalista',
+        subtitle: 'J. J. Rousseau · Respeto al ritmo y naturaleza del niño (Emilio)',
+        badge: 'Siglo XVIII · Relación Cruzada 1',
+        desc: 'Revolucionó la historia pedagógica al exigir que la educación respete las etapas evolutivas de la infancia y fomente la interacción directa con el entorno antes que el verbalismo abstracto.',
+        authors: 'Jean-Jacques Rousseau (Emilio o de la educación, 1762).',
+        prop: 'La Pedagogía Naturalista de Rousseau inspira el paidocentrismo de la Escuela Nueva.',
+        apa: 'Abbagnano, N., & Visalberghi, A. (2019). Historia de la pedagogía. Fondo de Cultura Económica.'
+      },
+      {
+        id: 'c1_fil', level: 3, x: 66, y: 580, w: 292, h: 92, icon: 'heart',
+        title: 'Filantrópica',
+        subtitle: 'J. B. Basedow · Utilidad, razón, tolerancia y enseñanza alegre',
+        badge: 'Siglo XVIII · Nivel 3–4',
+        desc: 'Impulsó el Philantropinum de Dessau como escuela orientada al bienestar humano, la enseñanza útil de las ciencias y lenguas vivas, eliminando el castigo físico y valorando la actividad práctica.',
+        authors: 'Johann Bernhard Basedow (1724–1790).',
+        prop: 'La Pedagogía Filantrópica promueve una formación útil, racional y respetuosa de la dignidad estudiantil.',
+        apa: 'Abbagnano, N., & Visalberghi, A. (2019). Historia de la pedagogía. Fondo de Cultura Económica.'
+      },
+      {
+        id: 'c1_pol', level: 3, x: 66, y: 686, w: 292, h: 92, icon: 'scale', isCross: true,
+        title: 'Política',
+        subtitle: 'La Chalotais y Condorcet · Educación pública, laica y ciudadana',
+        badge: 'Siglo XVIII · Relación Cruzada 6',
+        desc: 'Defendió la instrucción como deber del Estado, gratuita, universal y laica, indispensable para formar ciudadanos libres capaces de ejercer derechos democráticos.',
+        authors: 'Louis-René de La Chalotais y Nicolás de Condorcet.',
+        prop: 'La Pedagogía Política de Condorcet antecede la defensa de la educación pública en el Contexto Histórico de Colombia.',
+        apa: 'Abbagnano, N., & Visalberghi, A. (2019); Constitución Política de Colombia (1991, Art. 67).'
+      },
+      {
+        id: 'c1_ide', level: 3, x: 66, y: 792, w: 292, h: 92, icon: 'spark', isPraxis: true,
+        title: 'Idealista',
+        subtitle: 'I. Kant y J. H. Pestalozzi · Autonomía moral y método intuitivo',
+        badge: 'Siglo XVIII · Nivel 3–4',
+        desc: 'Kant situó la educación como condición de la autonomía racional y moral; Pestalozzi la llevó a la práctica popular integrando cabeza, corazón y mano mediante la intuición y el afecto.',
+        authors: 'Immanuel Kant y Johann Heinrich Pestalozzi.',
+        prop: 'La Pedagogía Idealista fundamenta críticamente la dimensión ética y humanista de la praxis del Licenciado en Educación.',
+        apa: 'Abbagnano, N., & Visalberghi, A. (2019). Historia de la pedagogía. Fondo de Cultura Económica.'
+      },
+
+      // COLUMNA 2: SIGLOS XIX Y XX
+      {
+        id: 'c2_ind', level: 3, x: 428, y: 368, w: 320, h: 114, icon: 'gear',
+        title: 'Influencia de Trabajos Industriales',
+        subtitle: 'Escolarización masiva, disciplina fabril, horarios rígidos y formación técnica',
+        badge: 'Siglos XIX–XX · Nivel 3',
+        desc: 'La industrialización amplió la cobertura de la escuela primaria y técnica para preparar fuerza laboral alfabetizada, pero impuso lógicas fabriles de uniformidad, disciplina mecánica y repetición.',
+        authors: 'Sistemas nacionales de instrucción pública y escuelas de artes y oficios (siglo XIX).',
+        prop: 'La Educación de los Siglos XIX y XX responde a la influencia de los trabajos industriales, la cual contrasta con la Pedagogía Idealista Alemana.',
+        apa: 'Abbagnano, N., & Visalberghi, A. (2019). Historia de la pedagogía. Fondo de Cultura Económica.'
+      },
+      {
+        id: 'c2_ide', level: 3, x: 428, y: 542, w: 320, h: 130, icon: 'spark',
+        title: 'Pedagogía Idealista Alemana',
+        subtitle: 'Formación integral del espíritu (Bildung), cultura y libertad frente al mecanicismo',
+        badge: 'Siglos XIX–XX · Nivel 3',
+        desc: 'Reaccionó frente al utilitarismo fabril defendiendo la formación armónica del ser humano en diálogo con la cultura, la ética comunitaria y la creatividad.',
+        authors: 'Tradición filosófica idealista y neohumanista alemana del siglo XIX.',
+        prop: 'La Pedagogía Idealista Alemana está representada por Fichte, Hegel, Schleiermacher, Goethe y Fröbel.',
+        apa: 'Abbagnano, N., & Visalberghi, A. (2019). Historia de la pedagogía. Fondo de Cultura Económica.'
+      },
+      {
+        id: 'c2_exp', level: 4, x: 428, y: 732, w: 320, h: 152, icon: 'users', isCross: true, isPraxis: true,
+        title: 'Exponentes y Legado',
+        subtitle: 'Fichte, Hegel, Schleiermacher, Goethe y Fröbel (Kindergarten y valor del juego)',
+        badge: 'Siglos XIX–XX · Relación Cruzada 2',
+        desc: 'Fichte defendió la educación cívica; Hegel el tránsito a la cultura ética; Schleiermacher la tensión entre conservar y renovar; Goethe el desarrollo vital; y Fröbel creó el Kindergarten reivindicando el juego infantil.',
+        authors: 'J. G. Fichte, G. W. F. Hegel, F. Schleiermacher, J. W. von Goethe y F. Fröbel.',
+        prop: 'La Pedagogía Idealista Alemana (Fröbel) antecede los Métodos Activos de la Escuela Nueva y aporta visión integral a la praxis del Licenciado.',
+        apa: 'Abbagnano, N., & Visalberghi, A. (2019). Historia de la pedagogía. Fondo de Cultura Económica.'
+      },
+
+      // COLUMNA 3: ESCUELA NUEVA
+      {
+        id: 'c3_con', level: 3, x: 820, y: 368, w: 320, h: 114, icon: 'sprout', isCross: true,
+        title: 'Concepto: Paidocentrismo',
+        subtitle: 'Educación activa centrada en intereses, experiencia vital y autonomía infantil',
+        badge: 'Escuela Nueva · Relación Cruzada 1',
+        desc: 'Supera la pasividad de la escuela tradicional al situar al estudiante en el centro del proceso formativo, vinculando la escuela con la vida cotidiana y la democracia.',
+        authors: 'Movimiento internacional de la Escuela Nueva; adaptación rural en Colombia por Colbert y Mogollón.',
+        prop: 'La Escuela Nueva se define por el paidocentrismo y la educación activa, inspirados en el naturalismo de Rousseau.',
+        apa: 'Dewey, J. (1995); Fundación Escuela Nueva Volvamos a la Gente (2020).'
+      },
+      {
+        id: 'c3_rel', level: 3, x: 820, y: 542, w: 320, h: 130, icon: 'users',
+        title: 'Relación Enseñanza-Aprendizaje',
+        subtitle: 'Estudiante protagonista y cooperativo; docente guía, orientador y facilitador',
+        badge: 'Escuela Nueva · Nivel 3',
+        desc: 'Transforma el vínculo vertical en una relación horizontal de cooperación donde el estudiante indaga y construye, mientras el maestro diseña situaciones retadoras y acompaña el proceso.',
+        authors: 'John Dewey y pedagogos activistas del siglo XX.',
+        prop: 'El paidocentrismo reconfigura la relación enseñanza-aprendizaje hacia el protagonismo estudiantil y el docente guía.',
+        apa: 'Dewey, J. (1995). Democracia y educación. Ediciones Morata.'
+      },
+      {
+        id: 'c3_met', level: 4, x: 820, y: 732, w: 320, h: 152, icon: 'puzzle', isCross: true, isPraxis: true,
+        title: 'Métodos Activos',
+        subtitle: 'Montessori (ambiente), Decroly (centros de interés), Dewey (proyectos), Freinet',
+        badge: 'Escuela Nueva · Rel. Cruzadas 2 y 3',
+        desc: 'Operacionalizan el activismo mediante el ambiente preparado, los centros de interés globalizados, el aprender haciendo por proyectos y la cooperación escolar. En Colombia fortalecieron la educación rural multigrado.',
+        authors: 'M. Montessori, O. Decroly, J. Dewey, C. Freinet; V. Colbert y Ó. Mogollón.',
+        prop: 'Los Métodos Activos fundamentan el Aprendizaje Significativo y orientan la didáctica activa del Licenciado en Educación.',
+        apa: 'Dewey, J. (1995); Fundación Escuela Nueva Volvamos a la Gente (2020).'
+      },
+
+      // COLUMNA 4: PEDAGOGÍA CONTEMPORÁNEA
+      {
+        id: 'c4_est', level: 3, x: 1212, y: 368, w: 320, h: 114, icon: 'users',
+        title: 'Rol del Estudiante',
+        subtitle: 'Sujeto activo, crítico, autónomo, reflexivo y protagonista de su cognición',
+        badge: 'Pedagogía Contemporánea · Nivel 3',
+        desc: 'Concibe al aprendiz como agente consciente que autorregula su aprendizaje, contrasta saberes previos con nueva información y participa críticamente en su comunidad.',
+        authors: 'Psicología cognitiva y enfoques constructivistas contemporáneos.',
+        prop: 'La Pedagogía Contemporánea reconoce al estudiante como sujeto activo y crítico, lo que demanda un docente mediador.',
+        apa: 'Ausubel, D. P., Novak, J. D., & Hanesian, H. (1983). Psicología educativa. Trillas.'
+      },
+      {
+        id: 'c4_doc', level: 3, x: 1212, y: 542, w: 320, h: 130, icon: 'brain', isCross: true,
+        title: 'Rol del Docente',
+        subtitle: 'Mediador cognitivo, investigador del aula y diseñador de ambientes significativos',
+        badge: 'Pedagogía Contemporánea · Rel. Cruzada 4',
+        desc: 'Supera la transmisión mecánica para diagnosticar saberes previos, tender puentes cognitivos, formular preguntas generadoras e investigar continuamente su propia práctica.',
+        authors: 'Enfoques cognitivos y pedagógicos contemporáneos.',
+        prop: 'El Rol del Docente mediador e investigador se articula con la Reivindicación del Saber Pedagógico en Colombia.',
+        apa: 'Ausubel et al. (1983); Tamayo Valencia, A. (2006).'
+      },
+      {
+        id: 'c4_sig', level: 4, x: 1212, y: 732, w: 320, h: 152, icon: 'spark', isCross: true, isPraxis: true,
+        title: 'Aprendizaje Significativo',
+        subtitle: 'Ausubel, Novak y Hanesian · Anclaje sustantivo con conocimientos previos',
+        badge: 'Pedagogía Contemporánea · Rel. Cruzadas 3 y 5',
+        desc: 'Ocurre cuando la nueva información se conecta de manera no arbitraria y sustantiva con la estructura cognitiva existente del aprendiz, exigiendo material con sentido lógico y disposición por comprender.',
+        authors: 'David P. Ausubel, Joseph D. Novak y Helen Hanesian (1983).',
+        prop: 'El Aprendizaje Significativo se materializa en el Aprendizaje Basado en Problemas (ABP) y fortalece la mediación del Licenciado.',
+        apa: 'Ausubel, D. P., Novak, J. D., & Hanesian, H. (1983). Psicología educativa: Un punto de vista cognoscitivo (2.ª ed.). Editorial Trillas.'
+      },
+
+      // COLUMNA 5: MOVIMIENTO PEDAGÓGICO EN COLOMBIA
+      {
+        id: 'c5_ctx', level: 3, x: 1604, y: 368, w: 320, h: 114, icon: 'colombia', isCross: true,
+        title: 'Contexto Histórico Nacional',
+        subtitle: 'Reformas S. XIX–XX, FECODE (1982), CEID, Const. 1991 y Ley 115 de 1994',
+        badge: 'Colombia · Relación Cruzada 6',
+        desc: 'Nació en 1982 en el XII Congreso de FECODE como respuesta crítica al tecnicismo educativo. Sus debates impulsaron el artículo 67 constitucional y la Ley General de Educación (Ley 115 de 1994).',
+        authors: 'FECODE, CEID, Revista Educación y Cultura, Congreso de la República (Ley 115 de 1994).',
+        prop: 'El Contexto Histórico Nacional hereda la defensa de la educación pública de Condorcet y garantiza la reivindicación del saber pedagógico.',
+        apa: 'Tamayo Valencia, A. (2006); Constitución Política de Colombia (1991); Congreso de la República (1994, Ley 115).'
+      },
+      {
+        id: 'c5_sab', level: 3, x: 1604, y: 542, w: 320, h: 130, icon: 'scale', isCross: true,
+        title: 'Reivindicación del Saber',
+        subtitle: 'Maestro como intelectual, autonomía curricular y construcción colectiva del PEI',
+        badge: 'Colombia · Relación Cruzada 4',
+        desc: 'Recuperó la pedagogía como el saber fundante del docente, rechazando su reducción a operario de guías externas y consolidando la autonomía escolar a través del Proyecto Educativo Institucional (PEI).',
+        authors: 'Movimiento Pedagógico Colombiano y Grupo de Historia de la Práctica Pedagógica.',
+        prop: 'La Reivindicación del Saber Pedagógico se articula con el Rol del Docente investigador e incorpora metodologías emergentes como el ABP.',
+        apa: 'Tamayo Valencia, A. (2006); Congreso de la República de Colombia (1994, Ley 115).'
+      },
+      {
+        id: 'c5_abp', level: 4, x: 1604, y: 732, w: 320, h: 152, icon: 'puzzle', isCross: true, isPraxis: true,
+        title: 'Metodologías Emergentes: ABP',
+        subtitle: 'Aprendizaje Basado en Problemas · Indagación, conflicto cognitivo y contexto',
+        badge: 'Colombia · Relación Cruzada 5',
+        desc: 'Sitúa un problema real y complejo al inicio del proceso formativo para activar conocimientos previos, investigación colaborativa, pensamiento crítico y soluciones pertinentes al territorio.',
+        authors: 'Universidad de McMaster; Patricia Morales Bueno y Victoria Landa Fitzgerald (2004).',
+        prop: 'El Aprendizaje Basado en Problemas (ABP) materializa el Aprendizaje Significativo y empodera el rol político-social del Licenciado.',
+        apa: 'Morales Bueno, P., & Landa Fitzgerald, V. (2004). Aprendizaje basado en problemas. Theoria, 13(1), 145–157.'
+      },
+
+      // EJE TRANSVERSAL INTEGRADOR (BASE)
+      {
+        id: 'praxis', level: 5, x: 110, y: 970, w: 1740, h: 116, icon: 'teacher', isPraxis: true,
+        title: 'PRAXIS Y FUNCIÓN DEL LICENCIADO EN EDUCACIÓN EN COLOMBIA',
+        subtitle: 'Intelectual reflexivo con saber propio · Mediador del aprendizaje significativo · Diseñador de escenarios ABP · Defensor de la educación pública y su territorio',
+        badge: 'Eje Transversal Integrador (Articulado con las 5 ramas)',
+        desc: 'El Licenciado en Educación no aparece aislado, sino como síntesis viva de toda la evolución pedagógica: asume la ética emancipadora de la Ilustración, resiste el reduccionismo mecanicista, diseña aulas activas y significativas con ABP, y ejerce liderazgo intelectual y social en el marco del Movimiento Pedagógico colombiano.',
+        authors: 'Articulación normativa (Constitución 1991, Ley 115 de 1994) y tradición pedagógica histórica y contemporánea.',
+        prop: 'Todas las corrientes pedagógicas (siglos XVIII al XXI), la Escuela Nueva, la Pedagogía Contemporánea y el Movimiento Pedagógico convergen para fundamentar, orientar, fortalecer y empoderar la praxis del Licenciado en Educación en Colombia.',
+        apa: 'Tamayo Valencia, A. (2006); Congreso de la República (1994, Ley 115); Dewey (1995); Ausubel et al. (1983); Morales Bueno & Landa Fitzgerald (2004).'
+      }
+    ];
+
+    // =========================================================================
+    // RENDERIZADO DE NODOS CON ESTILOS GENIALLY
+    // =========================================================================
+    function renderNodes() {
+      const container = document.getElementById('nodes-container');
+      container.innerHTML = '';
+
+      NODES.forEach((n, idx) => {
+        const el = document.createElement('div');
+        el.id = `node-${n.id}`;
+        el.style.left = `${n.x}px`;
+        el.style.top = `${n.y}px`;
+        el.style.width = `${n.w}px`;
+        el.style.height = `${n.h}px`;
+
+        let classes = 'map-node rounded-2xl flex items-center gap-3.5 px-4 py-3 ';
+        if (n.isCross) classes += 'is-cross-node ';
+        if (n.isPraxis) classes += 'is-praxis-node ';
+
+        let iconBoxClass = '';
+        let titleClass = '';
+        let subClass = '';
+        let hotspotClass = '';
+
+        if (n.level === 1) {
+          classes += 'bg-gradient-to-r from-[#0b1f3a] via-[#0f294a] to-[#163a6b] text-white shadow-xl border-2 border-amber-300/60 justify-center text-center px-8';
+          iconBoxClass = 'w-14 h-14 shrink-0';
+          titleClass = 'text-[19px] font-extrabold tracking-wide leading-tight';
+          subClass = 'text-[13.5px] font-semibold text-amber-200 mt-1 tracking-wide';
+          hotspotClass = 'bg-amber-400 text-[#0f294a] -top-2.5 -right-2.5';
+        } else if (n.level === 2) {
+          classes += 'bg-gradient-to-br from-[#1d4ed8] to-[#1e40af] text-white shadow-lg border border-blue-400/50';
+          iconBoxClass = 'w-11 h-11 rounded-xl bg-white/15 p-2 text-amber-200 shrink-0';
+          titleClass = 'text-[14.5px] font-extrabold leading-tight';
+          subClass = 'text-[11.5px] text-blue-100 mt-0.5 leading-snug';
+          hotspotClass = 'bg-amber-400 text-[#0f294a] -top-2 -right-2';
+        } else if (n.level === 3) {
+          classes += 'bg-gradient-to-br from-[#f0f7ff] to-[#ffffff] text-slate-800 shadow-md border-2 border-blue-300 hover:border-blue-500';
+          iconBoxClass = 'w-9 h-9 rounded-xl bg-blue-100 p-1.5 text-blue-700 shrink-0';
+          titleClass = 'text-[13.5px] font-extrabold text-[#0f294a] leading-tight';
+          subClass = 'text-[11.5px] text-slate-600 mt-1 leading-snug';
+          hotspotClass = 'bg-blue-600 text-white -top-2 -right-2';
+        } else if (n.level === 4) {
+          classes += 'bg-white text-slate-800 shadow-md border-2 border-slate-300 hover:border-blue-500';
+          iconBoxClass = 'w-10 h-10 rounded-xl bg-slate-100 p-2 text-blue-700 shrink-0';
+          titleClass = 'text-[13.5px] font-extrabold text-[#0f294a] leading-tight';
+          subClass = 'text-[11.5px] text-slate-600 mt-1 leading-snug';
+          hotspotClass = 'bg-amber-500 text-white -top-2 -right-2';
+        } else if (n.level === 5) {
+          classes += 'bg-gradient-to-r from-[#065f46] via-[#047857] to-[#065f46] text-white shadow-xl border-2 border-emerald-300/60 justify-center px-8';
+          iconBoxClass = 'w-14 h-14 shrink-0';
+          titleClass = 'text-[18px] font-extrabold tracking-wide leading-tight';
+          subClass = 'text-[13px] font-medium text-emerald-100 mt-1.5 leading-snug';
+          hotspotClass = 'bg-amber-400 text-emerald-950 -top-2.5 -right-2.5';
+        }
+
+        el.className = classes;
+        el.innerHTML = `
+          <div class="${iconBoxClass}">${ICONS[n.icon] || ICONS.spark}</div>
+          <div class="${n.level === 1 || n.level === 5 ? 'text-left sm:text-center' : 'min-w-0'}">
+            <div class="${titleClass}">${n.title}</div>
+            <div class="${subClass}">${n.subtitle}</div>
+          </div>
+          <button type="button" class="hotspot-btn ${hotspotClass}" aria-label="Ver detalles de ${n.title}">+</button>
+        `;
+
+        el.addEventListener('click', (e) => {
+          e.stopPropagation();
+          openNodeModal(idx);
+        });
+        container.appendChild(el);
+      });
+    }
+
+    // =========================================================================
+    // MODALES INTERACTIVOS
+    // =========================================================================
+    let currentNodeIdx = 0;
+
+    function openNodeModal(idx) {
+      currentNodeIdx = idx;
+      const n = NODES[idx];
+      const header = document.getElementById('modal-header');
+
+      if (n.level === 1) header.className = 'px-6 py-5 text-white flex items-start justify-between gap-4 bg-gradient-to-r from-[#0b1f3a] to-[#1d4ed8]';
+      else if (n.level === 5) header.className = 'px-6 py-5 text-white flex items-start justify-between gap-4 bg-gradient-to-r from-[#065f46] to-[#059669]';
+      else if (n.isCross) header.className = 'px-6 py-5 text-white flex items-start justify-between gap-4 bg-gradient-to-r from-[#1d4ed8] to-[#b45309]';
+      else header.className = 'px-6 py-5 text-white flex items-start justify-between gap-4 bg-gradient-to-r from-[#0f294a] to-[#2563eb]';
+
+      document.getElementById('modal-icon').innerHTML = ICONS[n.icon] || ICONS.spark;
+      document.getElementById('modal-badge').textContent = n.badge;
+      document.getElementById('modal-title').textContent = n.title;
+      document.getElementById('modal-desc').textContent = n.desc;
+      document.getElementById('modal-authors').textContent = n.authors;
+      document.getElementById('modal-prop').textContent = `“${n.prop}”`;
+      document.getElementById('modal-apa').textContent = n.apa;
+      document.getElementById('modal-counter').textContent = `Concepto ${idx + 1} de ${NODES.length}`;
+
+      const modal = document.getElementById('node-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function navigateNode(delta) {
+      const next = (currentNodeIdx + delta + NODES.length) % NODES.length;
+      openNodeModal(next);
+    }
+
+    function openQuestionModal() {
+      const m = document.getElementById('question-modal');
+      m.classList.remove('hidden');
+      m.classList.add('flex');
+    }
+
+    function openPropositionsModal() {
+      const m = document.getElementById('propositions-modal');
+      m.classList.remove('hidden');
+      m.classList.add('flex');
+    }
+
+    function closeModal(id) {
+      const m = document.getElementById(id);
+      m.classList.add('hidden');
+      m.classList.remove('flex');
+    }
+
+    function closeModalOnBackdrop(e, id) {
+      if (e.target.id === id) closeModal(id);
+    }
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        closeModal('node-modal');
+        closeModal('question-modal');
+        closeModal('propositions-modal');
+      }
+      const nodeModalOpen = !document.getElementById('node-modal').classList.contains('hidden');
+      if (nodeModalOpen && e.key === 'ArrowRight') navigateNode(1);
+      if (nodeModalOpen && e.key === 'ArrowLeft') navigateNode(-1);
+    });
+
+    // =========================================================================
+    // MODOS DE RESALTADO (RELACIONES CRUZADAS / EJE DEL LICENCIADO)
+    // =========================================================================
+    let activeMode = null;
+
+    function toggleMode(mode) {
+      const stage = document.getElementById('stage');
+      const btnCross = document.getElementById('btn-cross');
+      const btnPraxis = document.getElementById('btn-praxis');
+
+      stage.classList.remove('mode-cross', 'mode-praxis');
+      btnCross.classList.remove('ring-2', 'ring-amber-500', 'bg-amber-200');
+      btnPraxis.classList.remove('ring-2', 'ring-emerald-500', 'bg-emerald-200');
+
+      if (activeMode === mode) {
+        activeMode = null;
+        return;
+      }
+
+      activeMode = mode;
+      if (mode === 'cross') {
+        stage.classList.add('mode-cross');
+        btnCross.classList.add('ring-2', 'ring-amber-500', 'bg-amber-200');
+      } else if (mode === 'praxis') {
+        stage.classList.add('mode-praxis');
+        btnPraxis.classList.add('ring-2', 'ring-emerald-500', 'bg-emerald-200');
+      }
+    }
+
+    // =========================================================================
+    // ZOOM, AJUSTE A PANTALLA Y ARRASTRE (PAN)
+    // =========================================================================
+    const STAGE_W = 1960;
+    const STAGE_H = 1110;
+    let scale = 0.65;
+    let panX = 0;
+    let panY = 0;
+    let isDragging = false;
+    let startX = 0;
+    let startY = 0;
+
+    const viewport = document.getElementById('viewport');
+    const stage = document.getElementById('stage');
+    const zoomLabel = document.getElementById('zoom-label');
+
+    function applyTransform() {
+      stage.style.transform = `translate(${panX}px, ${panY}px) scale(${scale})`;
+      zoomLabel.textContent = `${Math.round(scale * 100)}%`;
+    }
+
+    function fitToScreen() {
+      const vw = viewport.clientWidth;
+      const vh = viewport.clientHeight;
+      const pad = 24;
+      scale = Math.min((vw - pad) / STAGE_W, (vh - pad) / STAGE_H);
+      scale = Math.max(0.28, Math.min(scale, 1.15));
+      panX = (vw - STAGE_W * scale) / 2;
+      panY = (vh - STAGE_H * scale) / 2;
+      applyTransform();
+    }
+
+    function adjustZoom(delta) {
+      const vw = viewport.clientWidth;
+      const vh = viewport.clientHeight;
+      const prevScale = scale;
+      scale = Math.max(0.3, Math.min(1.65, scale + delta));
+      const ratio = scale / prevScale;
+      panX = vw / 2 - (vw / 2 - panX) * ratio;
+      panY = vh / 2 - (vh / 2 - panY) * ratio;
+      applyTransform();
+    }
+
+    // Arrastre con ratón
+    viewport.addEventListener('mousedown', (e) => {
+      if (e.target.closest('.map-node')) return;
+      isDragging = true;
+      viewport.classList.add('dragging');
+      startX = e.clientX - panX;
+      startY = e.clientY - panY;
+    });
+    window.addEventListener('mousemove', (e) => {
+      if (!isDragging) return;
+      panX = e.clientX - startX;
+      panY = e.clientY - startY;
+      applyTransform();
+    });
+    window.addEventListener('mouseup', () => {
+      isDragging = false;
+      viewport.classList.remove('dragging');
+    });
+
+    // Arrastre táctil (móvil / tablet)
+    viewport.addEventListener('touchstart', (e) => {
+      if (e.touches.length !== 1 || e.target.closest('.map-node')) return;
+      isDragging = true;
+      startX = e.touches[0].clientX - panX;
+      startY = e.touches[0].clientY - panY;
+    }, { passive: true });
+    viewport.addEventListener('touchmove', (e) => {
+      if (!isDragging || e.touches.length !== 1) return;
+      panX = e.touches[0].clientX - startX;
+      panY = e.touches[0].clientY - startY;
+      applyTransform();
+    }, { passive: true });
+    viewport.addEventListener('touchend', () => { isDragging = false; });
+
+    // Zoom con rueda del ratón
+    viewport.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      const delta = e.deltaY < 0 ? 0.08 : -0.08;
+      adjustZoom(delta);
+    }, { passive: false });
+
+    function toggleFullscreen() {
+      if (!document.fullscreenElement) {
+        document.documentElement.requestFullscreen?.().catch(() => {});
+      } else {
+        document.exitFullscreen?.().catch(() => {});
+      }
+    }
+
+    window.addEventListener('resize', fitToScreen);
+    window.addEventListener('load', () => {
+      renderNodes();
+      fitToScreen();
+    });
+  </script>
+</body>
+</html>
